@@ -26,6 +26,7 @@ export interface KriyaConfig {
   appBaseUrl: string;
   /** Optional demo mobile number the web sign-in screen offers as a shortcut. */
   demoPhone: string | undefined;
+  /** HMAC key for customer session tokens (core/session.ts). */
   webhookSigningSecret: string | undefined;
 
   telegram: {
@@ -136,6 +137,10 @@ export function enforceHostedGuardrails(cfg: KriyaConfig = config): void {
 
   if (!cfg.supabaseUrl || !cfg.supabaseServiceRoleKey) {
     problems.push('Supabase is not configured: set SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY.');
+  }
+
+  if (!cfg.webhookSigningSecret) {
+    problems.push('WEBHOOK_SIGNING_SECRET is not set: it signs customer session cookies.');
   }
 
   if (cfg.deployed) {

@@ -23,6 +23,7 @@ import {
 // app.ts pulls in the DB layer, the env config, voice, both channel adapters, and the card provider. That's literally every subsystem, because app.ts is where they all connect to the outside world."
 import { supabase } from './core/supabase.ts';
 import { config, enforceHostedGuardrails, updateTelegramConfig } from './core/env.ts';
+import { startSession, requireSession } from './core/session.ts';
 import { transcribe, synthesize, voiceEnabled } from './services/voice.ts';
 import { telegramAdapter, verifyTelegramSecret, parseTelegramUpdate, requestContact, KRIYA_TELEGRAM_HELP } from './channels/telegram.ts';
 import { handleInbound, identifyByPhone, rememberTelegramContact } from './channels/hermes.ts';
@@ -129,8 +130,14 @@ app.post('/api/identify', async (c) => {
     }, 404);
   }
   const customer = await getCustomer(match.id);
-  return customer ? c.json(publicCustomer(customer)) : c.json({ error: 'Account lookup failed.' }, 500);
+  if (!customer) return c.json({ error: 'Account lookup failed.' }, 500);
+  startSession(c, customer.id);
+  return c.json(publicCustomer(customer));
 });
+
+// Every /api/customer/:id/* route serves only the signed-in customer: the id in
+// the URL must match the id inside the session cookie set above.
+app.use('/api/customer/:id/*', requireSession((c) => Number(c.req.param('id'))));
 
 app.get('/api/customer/:id/transactions', async (c) => {
   const customerId = Number(c.req.param('id'));

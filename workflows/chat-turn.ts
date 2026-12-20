@@ -12,6 +12,7 @@ import {
   getConversation, getActionsSince, createEscalation, getLastAssistantMessage,
 } from '../core/queries.ts';
 import { handleVerificationReply } from '../services/verify.ts';
+import { requireSession } from '../core/session.ts';
 
 interface Payload {
   customer_id: number;
@@ -214,5 +215,10 @@ export async function run(ctx: FlueContext<Payload>) {
   }
 }
 
-// Expose POST /workflows/chat-turn.
-export const route: WorkflowRouteHandler = async (_c, next) => next();
+// Expose POST /workflows/chat-turn, but only for the customer in the caller's
+// signed session (the web chat cookie, or the one Hermes signs for Telegram),
+// never for whichever customer_id the body names.
+export const route: WorkflowRouteHandler = requireSession(async (c) => {
+  const body = await c.req.json().catch(() => null) as { customer_id?: unknown } | null;
+  return Number(body?.customer_id);
+});

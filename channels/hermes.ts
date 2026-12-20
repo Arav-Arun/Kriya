@@ -1,6 +1,7 @@
 // Hermes dispatcher: maps inbound channel messages to the Flue workflow, persists messages, and routes replies.
 import { supabase } from '../core/supabase.ts';
 import { config } from '../core/env.ts';
+import { SESSION_COOKIE, createSessionToken } from '../core/session.ts';
 import { createCustomerFromLive, ProvisioningError } from '../core/queries.ts';
 import { hyperfaceProvider } from '../providers/hyperface.ts';
 import { invalidateLiveBinding } from '../services/provider-tools.ts';
@@ -158,7 +159,12 @@ async function runChatTurn(
 ): Promise<TurnResult> {
   const res = await fetch(`${config.appBaseUrl}/workflows/chat-turn?wait=result`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      // Hermes matched this customer by their channel-verified phone number, so
+      // it signs a session for them: chat-turn checks every caller the same way.
+      cookie: `${SESSION_COOKIE}=${createSessionToken(customerId)}`,
+    },
     body: JSON.stringify({
       customer_id: customerId,
       conversation_id: conversationId ?? undefined,
