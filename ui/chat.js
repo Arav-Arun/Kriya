@@ -51,9 +51,8 @@ if (storedCustomer) {
 }
 
 // ── Sign in by registered mobile number ───────────────────────────────
-// Replaces the old "pick a synthetic customer" segment picker: the number is
-// looked up in the live card provider and the real account is linked. No
-// demo data ever enters the chat.
+// The number is looked up in the live card provider and the real account is
+// linked. No demo data ever enters the chat.
 async function showLogin(onLogin) {
   const overlay = document.getElementById('login-overlay');
   const form = document.getElementById('login-form');
@@ -733,17 +732,6 @@ function bootChat(customer) {
       await loadConversations();
       inputEl.focus();
     };
-  }
-
-  // ── ask chat (simplified CTA click helper) ───────────────────────────
-  function askChat(prompt) {
-    if (busy) {
-      inputEl.value = prompt;
-      sendBtn.disabled = false;
-      inputEl.focus();
-    } else {
-      send(prompt);
-    }
   }
 
   // voice mode (Sarvam STT in, TTS out), ChatGPT-style mic

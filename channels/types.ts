@@ -1,14 +1,13 @@
 // Hermes channel layer: one abstraction for every messaging surface that can
-// carry the Kriya copilot (WhatsApp Cloud API today; the /whatsapp simulator
-// always; Telegram/Slack/email later). Adapters translate between provider
+// carry the Kriya copilot (Telegram today). Adapters translate between provider
 // payloads and these normalized shapes — the Hermes orchestrator never sees
 // raw provider JSON.
 
-export type ChannelKind = 'telegram' | 'simulator';
+export type ChannelKind = 'telegram';
 
 export interface InboundChannelMessage {
   channel: ChannelKind;
-  /** E.164-ish sender id, e.g. "919260756057" for WhatsApp. */
+  /** Sender's phone number, e.g. "919260756057". */
   from: string;
   text: string;
   profileName?: string;

@@ -21,8 +21,6 @@ export interface KriyaConfig {
   sarvamApiKey: string | undefined;
   sarvamSttModel: string;
   sarvamTtsModel: string;
-  /** Resolved agent LLM id (e.g. "openai/gpt-4o-mini"). */
-  sentinelModel: string;
   appBaseUrl: string;
   /** Optional demo mobile number the web sign-in screen offers as a shortcut. */
   demoPhone: string | undefined;
@@ -100,7 +98,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KriyaConfig {
     sarvamApiKey,
     sarvamSttModel: env.SARVAM_STT_MODEL || 'saarika:v2.5',
     sarvamTtsModel: env.SARVAM_TTS_MODEL || 'bulbul:v2',
-    sentinelModel: env.SENTINEL_MODEL || 'openai/gpt-4o-mini',
     appBaseUrl: env.APP_BASE_URL || `http://127.0.0.1:${port}`,
     demoPhone: env.DEMO_PHONE || undefined,
     webhookSigningSecret: env.WEBHOOK_SIGNING_SECRET || undefined,
@@ -167,11 +164,11 @@ export function enforceHostedGuardrails(cfg: KriyaConfig = config): void {
     throw new Error(`Kriya cannot start (${mode} mode):\n- ${problems.join('\n- ')}`);
   }
 
-    console.log(
-      `[kriya] mode=${cfg.deployed ? 'deployed' : 'development'} provider=${cfg.providerMode} `
-      + `voice=${cfg.voiceEnabled ? 'sarvam' : (cfg.voiceProvider === 'mock' ? 'mock-dev' : 'disabled')} `
-      + `flue-state=${cfg.databaseUrl ? 'postgres' : 'local-sqlite'}`
-    );
+  console.log(
+    `[kriya] mode=${cfg.deployed ? 'deployed' : 'development'} provider=${cfg.providerMode} `
+    + `voice=${cfg.voiceEnabled ? 'sarvam' : (cfg.voiceProvider === 'mock' ? 'mock-dev' : 'disabled')} `
+    + `flue-state=${cfg.databaseUrl ? 'postgres' : 'local-sqlite'}`
+  );
 }
 
 export function updateTelegramConfig(botToken: string, webhookSecret: string): void {

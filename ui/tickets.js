@@ -291,8 +291,7 @@ async function loadCustomerActivity(customerId) {
     fetch(`/api/customer/${customerId}/disputes`).then(r => r.json()).catch(() => []),
     fetch(`/api/customer/${customerId}/actions`).then(r => r.json()).catch(() => [])
   ]).then(([txns, disputes, logs]) => {
-    // 1. Render Transactions
-    // Wait, transactions returns object with { source: 'live_provider', transactions: [...] }
+    // 1. Render Transactions (the API returns either a list or { source, transactions: [...] })
     const txnList = txns.transactions || txns || [];
     if (txnList.length === 0) {
       tabTxns.innerHTML = '<div class="loading-state">No transactions recorded</div>';

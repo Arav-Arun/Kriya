@@ -1,4 +1,4 @@
-// Supabase client for all Sentinel data access. Uses the service-role key, so
+// Supabase client for all Kriya data access. Uses the service-role key, so
 // it runs server-side only and bypasses Row Level Security. Credentials come
 // from .env (loaded via `node --env-file=.env`).
 import { createClient } from '@supabase/supabase-js';

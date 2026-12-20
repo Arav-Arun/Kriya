@@ -1,9 +1,9 @@
-// Kriya HTTP surface: the Connect page, the web chat, the chat business API,
-// the channel webhooks (Telegram / Hyperface), voice (Sarvam), and
-// the Flue mount (workflow dispatch + run event streams). Routing only — all
-// analysis lives in the agents/services. Customer data goes through
-// database/queries.ts (Supabase) and, for phone-linked customers, live
-// through the card provider (providers/hyperface.ts).
+// Kriya HTTP surface: the Connect page, the web chat, the tickets console, the
+// chat business API, the Telegram webhook, voice (Sarvam), and the Flue mount
+// (workflow dispatch + run event streams). Routing only — all analysis lives in
+// the agents/services. Customer data goes through core/queries.ts (Supabase)
+// and, for phone-linked customers, live through the card provider
+// (providers/hyperface.ts).
 import { Hono, type MiddlewareHandler } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import { csrf } from 'hono/csrf';
@@ -12,17 +12,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// imports from core/queries.ts
 import {
-  getCustomer,
+  getCustomer, type Customer,
   createConversation, listConversations, getConversation, getMessages,
   renameConversation, deleteConversation,
   getDisputes, getTransactions,
   getCustomerActionsLog, ProvisioningError,
   resolveEscalation,
 } from './core/queries.ts';
-
-// app.ts pulls in the DB layer, the env config, voice, both channel adapters, and the card provider. That's literally every subsystem, because app.ts is where they all connect to the outside world."
 import { supabase } from './core/supabase.ts';
 import { config, enforceHostedGuardrails, updateTelegramConfig } from './core/env.ts';
 import { startSession, requireSession } from './core/session.ts';
@@ -32,8 +29,6 @@ import { handleInbound, identifyByPhone, rememberTelegramContact } from './chann
 import { hyperfaceProvider } from './providers/hyperface.ts';
 
 enforceHostedGuardrails();
-
-import type { Customer } from './core/queries.ts';
 
 const app = new Hono();
 const UI_DIR = (() => {
@@ -118,8 +113,8 @@ function publicCustomer(c: Customer) {
 }
 
 // Web chat sign-in: identify the caller by their registered mobile number,
-// provisioning a live-linked customer from the card provider on first contact.
-// No segment picker, no seed customers — the account is real (or it 404s).
+// provisioning a live-linked customer from the card provider on first contact,
+// then start a signed session for that customer.
 app.post('/api/identify', async (c) => {
   const body = await c.req.json().catch(() => null) as { phone?: string } | null;
   const phone = String(body?.phone ?? '').replace(/\D/g, '');
@@ -153,20 +148,25 @@ app.post('/api/identify', async (c) => {
 // Every /api/customer/:id/* route serves only the signed-in customer: the id in
 // the URL must match the id inside the session cookie set above. The tickets
 // console reads these routes too, with operator credentials instead.
+// Once access is allowed, the customer must exist: one 404 check for every
+// customer route instead of one per handler.
 const customerSession = requireSession((c) => Number(c.req.param('id')));
-app.use('/api/customer/:id/*', (c, next) =>
-  c.req.header('authorization') ? requireOperator(c, next) : customerSession(c, next));
+const requireKnownCustomer: MiddlewareHandler = async (c, next) => {
+  if (!(await getCustomer(Number(c.req.param('id'))))) return c.json({ error: 'Not found' }, 404);
+  await next();
+};
+app.use(
+  '/api/customer/:id/*',
+  (c, next) => (c.req.header('authorization') ? requireOperator(c, next) : customerSession(c, next)),
+  requireKnownCustomer,
+);
 
 app.get('/api/customer/:id/transactions', async (c) => {
-  const customerId = Number(c.req.param('id'));
-  if (!(await getCustomer(customerId))) return c.json({ error: 'Not found' }, 404);
-  return c.json(await getTransactions(customerId, { limit: 40 }));
+  return c.json(await getTransactions(Number(c.req.param('id')), { limit: 40 }));
 });
 
 app.get('/api/customer/:id/actions', async (c) => {
-  const customerId = Number(c.req.param('id'));
-  if (!(await getCustomer(customerId))) return c.json({ error: 'Not found' }, 404);
-  return c.json(await getCustomerActionsLog(customerId));
+  return c.json(await getCustomerActionsLog(Number(c.req.param('id'))));
 });
 
 app.get('/api/escalations', requireOperator, async (c) => {
@@ -221,22 +221,16 @@ app.post('/api/escalations/:id/resolve', requireOperator, async (c) => {
 
 // ── Resolution records (disputes / chargebacks) ───────────────────────
 app.get('/api/customer/:id/disputes', async (c) => {
-  const customerId = Number(c.req.param('id'));
-  if (!(await getCustomer(customerId))) return c.json({ error: 'Not found' }, 404);
-  return c.json(await getDisputes(customerId, 20));
+  return c.json(await getDisputes(Number(c.req.param('id')), 20));
 });
 
 // ── Conversations ─────────────────────────────────────────────────────
 app.get('/api/customer/:id/conversations', async (c) => {
-  const customerId = Number(c.req.param('id'));
-  if (!(await getCustomer(customerId))) return c.json({ error: 'Not found' }, 404);
-  return c.json(await listConversations(customerId, 60));
+  return c.json(await listConversations(Number(c.req.param('id')), 60));
 });
 
 app.post('/api/customer/:id/conversations', async (c) => {
-  const customerId = Number(c.req.param('id'));
-  if (!(await getCustomer(customerId))) return c.json({ error: 'Not found' }, 404);
-  return c.json(await createConversation(customerId));
+  return c.json(await createConversation(Number(c.req.param('id'))));
 });
 
 app.patch('/api/customer/:id/conversations/:conversationId', async (c) => {
@@ -317,8 +311,6 @@ app.post('/api/voice/speak', async (c) => {
 });
 
 // ── Channel webhooks (Hermes) ─────────────────────────────────────────
-
-
 // Telegram Bot API: a single webhook receives every Update. Auth is the shared
 // secret token Telegram echoes in the X-Telegram-Bot-Api-Secret-Token header
 // (registered at setWebhook time); verifyTelegramSecret compares it in constant
