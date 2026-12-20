@@ -95,6 +95,12 @@ const requireOperator: MiddlewareHandler = config.operatorToken
 // state-changing form posts that come from another site (CSRF).
 app.use(csrf());
 
+// ── Health ────────────────────────────────────────────────────────────
+// Liveness for the host (e.g. Render's health check): the process is up and
+// serving. It touches no dependency, so a Supabase or provider outage doesn't
+// get the service restarted in a loop.
+app.get('/health', (c) => c.json({ ok: true }));
+
 // ── Pages ─────────────────────────────────────────────────────────────
 // The Connect page (how to add Kriya to channels) and the web chat. That's
 // the whole front end: everything else is API.
