@@ -4,7 +4,9 @@
 // analysis lives in the agents/services. Customer data goes through
 // database/queries.ts (Supabase) and, for phone-linked customers, live
 // through the card provider (providers/hyperface.ts).
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { basicAuth } from 'hono/basic-auth';
+import { csrf } from 'hono/csrf';
 import { flue } from '@flue/runtime/routing';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -65,12 +67,25 @@ function serveFile(file: string) {
   }
 }
 
+// ── Auth ──────────────────────────────────────────────────────────────
+// Operator routes (tickets console, escalations, Telegram setup) use HTTP Basic
+// auth: user "operator", password OPERATOR_TOKEN. The browser asks once on
+// /tickets and re-sends it on that page's API calls. Without a token they stay
+// closed (503).
+const requireOperator: MiddlewareHandler = config.operatorToken
+  ? basicAuth({ username: 'operator', password: config.operatorToken, realm: 'Kriya operator' })
+  : async (c) => c.json({ error: 'Operator access is not configured.' }, 503);
+
+// Basic auth and cookies are sent by the browser automatically, so refuse
+// state-changing form posts that come from another site (CSRF).
+app.use(csrf());
+
 // ── Pages ─────────────────────────────────────────────────────────────
 // The Connect page (how to add Kriya to channels) and the web chat. That's
 // the whole front end: everything else is API.
 app.get('/', (c) => serveFile('start.html') ?? c.notFound());
 app.get('/chat', (c) => serveFile('chat.html') ?? c.notFound());
-app.get('/tickets', (c) => serveFile('tickets.html') ?? c.notFound());
+app.get('/tickets', requireOperator, (c) => serveFile('tickets.html') ?? c.notFound());
 
 app.get('/assets/*', (c) => {
   const filePath = c.req.path.replace(/^\/assets\//, '');
@@ -136,8 +151,11 @@ app.post('/api/identify', async (c) => {
 });
 
 // Every /api/customer/:id/* route serves only the signed-in customer: the id in
-// the URL must match the id inside the session cookie set above.
-app.use('/api/customer/:id/*', requireSession((c) => Number(c.req.param('id'))));
+// the URL must match the id inside the session cookie set above. The tickets
+// console reads these routes too, with operator credentials instead.
+const customerSession = requireSession((c) => Number(c.req.param('id')));
+app.use('/api/customer/:id/*', (c, next) =>
+  c.req.header('authorization') ? requireOperator(c, next) : customerSession(c, next));
 
 app.get('/api/customer/:id/transactions', async (c) => {
   const customerId = Number(c.req.param('id'));
@@ -151,7 +169,7 @@ app.get('/api/customer/:id/actions', async (c) => {
   return c.json(await getCustomerActionsLog(customerId));
 });
 
-app.get('/api/escalations', async (c) => {
+app.get('/api/escalations', requireOperator, async (c) => {
   try {
     const { data, error } = await supabase
       .from('escalations')
@@ -184,7 +202,7 @@ app.get('/api/escalations', async (c) => {
   }
 });
 
-app.post('/api/escalations/:id/resolve', async (c) => {
+app.post('/api/escalations/:id/resolve', requireOperator, async (c) => {
   const id = c.req.param('id');
   const body = await c.req.json().catch(() => null) as { resolved_by?: string; notes?: string } | null;
   const resolvedBy = body?.resolved_by || 'Operator';
@@ -359,7 +377,7 @@ app.post('/api/channels/telegram/webhook', async (c) => {
   return c.json({ ok: true });
 });
 
-app.post('/api/channels/telegram/setup', async (c) => {
+app.post('/api/channels/telegram/setup', requireOperator, async (c) => {
   const body = await c.req.json().catch(() => null) as { bot_token?: string } | null;
   const botToken = String(body?.bot_token ?? '').trim();
   if (!botToken) {

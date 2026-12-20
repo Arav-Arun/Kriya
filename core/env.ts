@@ -28,6 +28,8 @@ export interface KriyaConfig {
   demoPhone: string | undefined;
   /** HMAC key for customer session tokens (core/session.ts). */
   webhookSigningSecret: string | undefined;
+  /** Password for the operator routes (tickets console, escalations, Telegram setup). */
+  operatorToken: string | undefined;
 
   telegram: {
     /** Bot token from @BotFather; presence enables the Telegram channel. */
@@ -102,6 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KriyaConfig {
     appBaseUrl: env.APP_BASE_URL || `http://127.0.0.1:${port}`,
     demoPhone: env.DEMO_PHONE || undefined,
     webhookSigningSecret: env.WEBHOOK_SIGNING_SECRET || undefined,
+    operatorToken: env.OPERATOR_TOKEN || undefined,
 
     telegram: {
       botToken: env.TELEGRAM_BOT_TOKEN || undefined,
