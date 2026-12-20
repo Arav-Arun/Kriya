@@ -6,6 +6,7 @@
     "dev": "flue dev --target node",
     "build": "flue build --target node && rm -rf dist/ui && cp -R ui dist/ui",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-test-module-mocks --test 'tests/**/*.test.ts'",
     "chat": "flue run chat-turn --target node --payload",
     "start": "npm run build && PORT=3583 node --env-file=.env dist/server.mjs",
     "serve": "node --env-file=.env dist/server.mjs",
