@@ -26,7 +26,7 @@ function errCode(status: number): ProviderErrorCode {
 function friendly(code: ProviderErrorCode, status: number, body: string): string {
   switch (code) {
     case 'PERMISSION_PENDING':
-      return 'This live data feed is pending bank-side enablement for our API key.';
+      return 'Card service unavailable: the card provider refused access (HTTP 403).';
     case 'NOT_FOUND':
       return `The provider could not find this resource (HTTP ${status}).`;
     case 'PROVIDER_DOWN':

@@ -40,6 +40,18 @@ export async function identifyByPhone(raw: string): Promise<MatchedCustomer | nu
   return (await customerByPhone(raw)) ?? (await provisionFromLive(raw));
 }
 
+/**
+ * The card provider refused the lookup (HTTP 403), so we cannot tell whether
+ * this number has a card account. Callers must say the card service is
+ * unavailable, never the misleading "no account on this number".
+ */
+export class CardServiceUnavailableError extends Error {
+  constructor() {
+    super('card provider refused access (HTTP 403)');
+    this.name = 'CardServiceUnavailableError';
+  }
+}
+
 // Provision local customer profile from live Hyperface provider if found.
 async function provisionFromLive(raw: string): Promise<MatchedCustomer | null> {
   if (config.providerMode !== 'hyperface_uat' || !hyperfaceProvider.configured) return null;
@@ -50,6 +62,7 @@ async function provisionFromLive(raw: string): Promise<MatchedCustomer | null> {
   // lookupCustomer is the live phone/PAN resolver. (fetchIssuerCustomer is
   // id-based — no phone param — so it can't serve as a by-phone fallback.)
   const lookup = await hyperfaceProvider.lookupCustomer({ mobileNumber: key });
+  if (!lookup.ok && lookup.code === 'PERMISSION_PENDING') throw new CardServiceUnavailableError();
   if (lookup.ok && lookup.data.length > 0) {
     match = lookup.data[0];
   }
@@ -182,6 +195,11 @@ const UNMATCHED_REPLY =
   'Namaste! This is Kriya, your card assistant. I could not match this number to a card account. '
   + 'Please message from your registered mobile number, or contact your bank to update your contact details.';
 
+// The card provider refused access (403): we can't look the number up at all.
+const CARD_SERVICE_UNAVAILABLE_REPLY =
+  'Namaste! The card service is unavailable right now, so I cannot look up your card account. '
+  + 'Please try again later.';
+
 // Fallback response for database failures during provisioning.
 const SETUP_FAILED_REPLY =
   'Namaste! I found your card account but could not finish setting up your profile just now. '
@@ -213,6 +231,11 @@ export async function handleInbound(
   try {
     customer = await customerByPhone(msg.from) ?? await provisionFromLive(msg.from);
   } catch (err) {
+    if (err instanceof CardServiceUnavailableError) {
+      console.warn(`[hermes] card service unavailable for ${msg.channel} ${phoneKey(msg.from).slice(-4)}`);
+      const delivery = adapter ? await adapter.sendText(msg.from, CARD_SERVICE_UNAVAILABLE_REPLY) : undefined;
+      return { matched: false, reply: CARD_SERVICE_UNAVAILABLE_REPLY, delivery };
+    }
     if (!(err instanceof ProvisioningError)) throw err;
     // Account exists but local setup failed — surface a setup error, not "unmatched".
     console.error(`[hermes] provisioning failed for ${msg.channel} ${phoneKey(msg.from).slice(-4)}:`, err.message);

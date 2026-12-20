@@ -1,7 +1,7 @@
 // Live card-provider tools (Hyperface UAT). These sit beside the synthetic
 // data tools in tools.ts: the agent uses live tools when the provider is
-// enabled and falls back to account records on file when a feed is pending
-// bank-side enablement (PERMISSION_PENDING) or the provider is down.
+// enabled and falls back to account records on file when the provider refuses
+// access (HTTP 403, PERMISSION_PENDING) or is down.
 //
 // Binding: a Kriya customer is linked to a live Hyperface account ONLY by
 // looking up their registered mobile number in the provider
@@ -116,12 +116,12 @@ const MSG = {
   /** No phone-matched live account for this customer. */
   NO_BINDING:
     "No live card account is linked to this customer's registered mobile number.",
-  /** Provider feed exists but the bank has not enabled it yet. */
+  /** The card provider refused access (HTTP 403). */
   PERMISSION_PENDING_FALLBACK:
-    'This live feed is pending bank-side enablement. Answer from the account records on file (get_* tools) and tell the customer the live sync is being enabled.',
-  /** Provider feed exists but the bank has not enabled it yet (terse, for tryLinkedRead notes). */
+    'Card service unavailable: the card provider refused access (HTTP 403). Answer from the account records on file (get_* tools) and tell the customer the card service is unavailable right now, so live figures cannot be shown.',
+  /** The card provider refused access (HTTP 403) (terse, for tryLinkedRead notes). */
   PERMISSION_PENDING_NOTE:
-    'Live feed pending bank-side enablement; figures below are records on file.',
+    'Card service unavailable (the card provider returned 403); figures below are records on file.',
   /** Provider test environment is unreachable. */
   PROVIDER_DOWN_FALLBACK:
     'The provider test environment is temporarily down. Answer from the account records on file and avoid promising live figures.',

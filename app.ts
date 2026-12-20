@@ -25,7 +25,7 @@ import { config, enforceHostedGuardrails, updateTelegramConfig } from './core/en
 import { startSession, requireSession } from './core/session.ts';
 import { transcribe, synthesize, voiceEnabled } from './services/voice.ts';
 import { telegramAdapter, verifyTelegramSecret, parseTelegramUpdate, requestContact, KRIYA_TELEGRAM_HELP } from './channels/telegram.ts';
-import { handleInbound, identifyByPhone, rememberTelegramContact } from './channels/hermes.ts';
+import { handleInbound, identifyByPhone, rememberTelegramContact, CardServiceUnavailableError } from './channels/hermes.ts';
 import { hyperfaceProvider } from './providers/hyperface.ts';
 
 enforceHostedGuardrails();
@@ -143,6 +143,10 @@ app.post('/api/identify', async (c) => {
   try {
     match = await identifyByPhone(phone);
   } catch (err) {
+    // The card provider refused access (403): say so, not "no account found".
+    if (err instanceof CardServiceUnavailableError) {
+      return c.json({ error: 'Card service unavailable. We cannot reach your card account right now. Please try again later.' }, 503);
+    }
     // The card account exists but local provisioning failed (e.g. pending DB
     // migration). Surface a setup error — never the misleading "not found".
     if (err instanceof ProvisioningError) {
