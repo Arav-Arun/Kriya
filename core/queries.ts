@@ -444,6 +444,14 @@ export async function createEscalation(e: {
   return id;
 }
 
+/** All escalations, newest first, each with the customer fields the tickets console shows. */
+export async function listEscalations() {
+  return rows(supabase.from('escalations')
+    .select(`*, customers (id, name, email, phone, card_number_last4, card_variant, card_status,
+      credit_limit, available_limit, outstanding_total, minimum_due, due_date, cibil_score, kyc_status)`)
+    .order('created_at', { ascending: false }));
+}
+
 export async function resolveEscalation(id: string, resolvedBy: string, notes: string): Promise<boolean> {
   const { data, error } = await supabase.from('escalations')
     .update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: resolvedBy, resolution_notes: notes })

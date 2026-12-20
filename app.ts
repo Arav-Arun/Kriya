@@ -4,9 +4,10 @@
 // the agents/services. Customer data goes through core/queries.ts (Supabase)
 // and, for phone-linked customers, live through the card provider
 // (providers/hyperface.ts).
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import { csrf } from 'hono/csrf';
+import { HTTPException } from 'hono/http-exception';
 import { flue } from '@flue/runtime/routing';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -18,9 +19,8 @@ import {
   renameConversation, deleteConversation,
   getDisputes, getTransactions,
   getCustomerActionsLog, ProvisioningError,
-  resolveEscalation,
+  listEscalations, resolveEscalation,
 } from './core/queries.ts';
-import { supabase } from './core/supabase.ts';
 import { config, enforceHostedGuardrails, updateTelegramConfig } from './core/env.ts';
 import { startSession, requireSession } from './core/session.ts';
 import { transcribe, synthesize, voiceEnabled } from './services/voice.ts';
@@ -61,6 +61,26 @@ function serveFile(file: string) {
     return null;
   }
 }
+
+// ── Errors ────────────────────────────────────────────────────────────
+// An unexpected error is logged with its detail here and the client gets a
+// generic message, never err.message. HTTPExceptions (the 401 from basicAuth,
+// the 403 from csrf) already carry the response they mean to send.
+function internalError(err: unknown, c: Context): Response {
+  if (err instanceof HTTPException) return err.getResponse();
+  console.error(`[kriya] ${c.req.method} ${c.req.path} failed:`, err);
+  return c.json({ error: 'Something went wrong on our side. Please try again.' }, 500);
+}
+app.onError(internalError);
+// Hono's onError only receives Error instances, but supabase-js errors are plain
+// objects (queries.ts rethrows them), so catch everything else here.
+app.use(async (c, next) => {
+  try {
+    await next();
+  } catch (err) {
+    return internalError(err, c);
+  }
+});
 
 // ── Auth ──────────────────────────────────────────────────────────────
 // Operator routes (tickets console, escalations, Telegram setup) use HTTP Basic
@@ -170,36 +190,7 @@ app.get('/api/customer/:id/actions', async (c) => {
 });
 
 app.get('/api/escalations', requireOperator, async (c) => {
-  try {
-    const { data, error } = await supabase
-      .from('escalations')
-      .select(`
-        *,
-        customers (
-          id,
-          name,
-          email,
-          phone,
-          card_number_last4,
-          card_variant,
-          card_status,
-          credit_limit,
-          available_limit,
-          outstanding_total,
-          minimum_due,
-          due_date,
-          cibil_score,
-          kyc_status
-        )
-      `)
-      .order('created_at', { ascending: false });
-    if (error) {
-      return c.json({ error: error.message }, 500);
-    }
-    return c.json(data);
-  } catch (err: any) {
-    return c.json({ error: err.message }, 500);
-  }
+  return c.json(await listEscalations());
 });
 
 app.post('/api/escalations/:id/resolve', requireOperator, async (c) => {
@@ -207,16 +198,10 @@ app.post('/api/escalations/:id/resolve', requireOperator, async (c) => {
   const body = await c.req.json().catch(() => null) as { resolved_by?: string; notes?: string } | null;
   const resolvedBy = body?.resolved_by || 'Operator';
   const notes = body?.notes || '';
-  
-  try {
-    const success = await resolveEscalation(id, resolvedBy, notes);
-    if (!success) {
-      return c.json({ error: 'Escalation not found or already resolved' }, 404);
-    }
-    return c.json({ success: true });
-  } catch (err: any) {
-    return c.json({ error: err.message }, 500);
+  if (!(await resolveEscalation(id, resolvedBy, notes))) {
+    return c.json({ error: 'Escalation not found or already resolved' }, 404);
   }
+  return c.json({ success: true });
 });
 
 // ── Resolution records (disputes / chargebacks) ───────────────────────
@@ -406,8 +391,9 @@ app.post('/api/channels/telegram/setup', requireOperator, async (c) => {
     updateTelegramConfig(botToken, webhookSecret);
 
     return c.json({ ok: true, username });
-  } catch (err: any) {
-    return c.json({ error: `Setup failed: ${err.message || err}` }, 500);
+  } catch (err) {
+    console.error('[telegram] setup failed:', err);
+    return c.json({ error: 'Telegram setup failed. Please try again.' }, 500);
   }
 });
 
