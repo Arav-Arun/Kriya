@@ -35,7 +35,7 @@ interface LiveBinding {
   demo: boolean;
 }
 
-const bindingCache = new Map<number, { at: number; binding: LiveBinding | null }>();
+const bindingCache = new Map<number, { at: number; binding: LiveBinding | null; refused: boolean }>();
 const BINDING_TTL_MS = 10 * 60_000;
 
 export async function resolveLiveBinding(customerId: number): Promise<LiveBinding | null> {
@@ -44,6 +44,7 @@ export async function resolveLiveBinding(customerId: number): Promise<LiveBindin
   if (cached && Date.now() - cached.at < BINDING_TTL_MS) return cached.binding;
 
   let binding: LiveBinding | null = null;
+  let refused = false;
   const customer = await getCustomer(customerId);
   const phone = phoneKey(String(customer?.phone ?? ''));
   if (phone.length === 10) {
@@ -54,6 +55,7 @@ export async function resolveLiveBinding(customerId: number): Promise<LiveBindin
     if (res.ok && res.data.length > 0) {
       match = res.data[0];
     }
+    if (!res.ok && res.code === 'PERMISSION_PENDING') refused = true;
 
     if (match) {
       const account = match.accounts.find((a: any) => a.status === 'ACTIVE') ?? match.accounts[0];
@@ -79,8 +81,13 @@ export async function resolveLiveBinding(customerId: number): Promise<LiveBindin
       demo: true,
     };
   }
-  bindingCache.set(customerId, { at: Date.now(), binding });
+  bindingCache.set(customerId, { at: Date.now(), binding, refused });
   return binding;
+}
+
+/** True when the provider answered this customer's phone lookup with 403. */
+function lookupWasRefused(customerId: number): boolean {
+  return bindingCache.get(customerId)?.refused ?? false;
 }
 
 /** Drop the cached binding (after provisioning or re-linking a customer). */
@@ -180,6 +187,10 @@ function noBindingJson(): string {
   return JSON.stringify({ live: false, code: 'NO_BINDING', message: MSG.NO_BINDING });
 }
 
+function cardServiceUnavailableJson(): string {
+  return JSON.stringify({ live: false, code: 'PERMISSION_PENDING', message: MSG.PERMISSION_PENDING_FALLBACK });
+}
+
 function shape(res: ProviderResult<unknown>, binding?: LiveBinding | null): string {
   if (res.ok) {
     return JSON.stringify({
@@ -210,7 +221,10 @@ async function withBinding(
   if (!liveEnabled()) return disabledJson();
   const customer = await getCustomer(customerId);
   const binding = await resolveLiveBinding(customerId);
-  if (!isServableBinding(binding, customer?.phone)) return noBindingJson();
+  if (!isServableBinding(binding, customer?.phone)) {
+    // A 403 on the phone lookup means "card service unavailable", not "no linked card".
+    return lookupWasRefused(customerId) ? cardServiceUnavailableJson() : noBindingJson();
+  }
   const res = await fn(binding!);
   if (res.ok && res.data && typeof res.data === 'object' && customer) {
     const data = res.data as any;
