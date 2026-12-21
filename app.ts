@@ -117,6 +117,8 @@ app.get('/tickets', requireOperator, (c) => serveFile('tickets.html') ?? c.notFo
 
 app.get('/assets/*', (c) => {
   const filePath = c.req.path.replace(/^\/assets\//, '');
+  // Pages have their own routes; /assets/tickets.html would skip operator auth.
+  if (filePath.endsWith('.html')) return c.notFound();
   return serveFile(filePath) ?? c.notFound();
 });
 
