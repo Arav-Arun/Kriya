@@ -30,6 +30,13 @@ import { hyperfaceProvider } from './providers/hyperface.ts';
 
 enforceHostedGuardrails();
 
+// Flue 0.11 runs an accepted (202) workflow without awaiting it, so a workflow
+// that throws becomes an unhandled rejection, and Node exits on those. Log it
+// instead: one failed chat turn must not take the whole server down.
+process.on('unhandledRejection', (reason) => {
+  console.error('[kriya] unhandled rejection:', reason);
+});
+
 const app = new Hono();
 const UI_DIR = (() => {
   const localUi = path.resolve(path.dirname(fileURLToPath(import.meta.url)), './ui');
