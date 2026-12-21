@@ -49,7 +49,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.png': 'image/png', 
+  '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
@@ -58,7 +58,7 @@ const MIME: Record<string, string> = {
 
 function serveFile(file: string) {
   const full = path.join(UI_DIR, file);
-  if (!full.startsWith(UI_DIR)) return null;
+  if (!full.startsWith(UI_DIR + path.sep)) return null;
   try {
     const body = readFileSync(full);
     return new Response(new Uint8Array(body), {
