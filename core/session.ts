@@ -8,7 +8,7 @@
 // the request body. Nothing is stored server-side.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Context, MiddlewareHandler } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { config } from './env.ts';
 
 export const SESSION_COOKIE = 'kriya_session';
@@ -46,6 +46,11 @@ export function startSession(c: Context, customerId: number): void {
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
+}
+
+/** Sign out: drop the session cookie. */
+export function endSession(c: Context): void {
+  deleteCookie(c, SESSION_COOKIE, { path: '/' });
 }
 
 /**

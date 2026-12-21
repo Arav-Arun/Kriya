@@ -22,7 +22,7 @@ import {
   listEscalations, resolveEscalation,
 } from './core/queries.ts';
 import { config, enforceHostedGuardrails, updateTelegramConfig } from './core/env.ts';
-import { startSession, requireSession } from './core/session.ts';
+import { startSession, endSession, requireSession } from './core/session.ts';
 import { transcribe, synthesize, voiceEnabled } from './services/voice.ts';
 import { telegramAdapter, verifyTelegramSecret, parseTelegramUpdate, requestContact, KRIYA_TELEGRAM_HELP } from './channels/telegram.ts';
 import { handleInbound, identifyByPhone, rememberTelegramContact, CardServiceUnavailableError } from './channels/hermes.ts';
@@ -180,6 +180,11 @@ app.post('/api/identify', async (c) => {
   if (!customer) return c.json({ error: 'Account lookup failed.' }, 500);
   startSession(c, customer.id);
   return c.json(publicCustomer(customer));
+});
+
+app.post('/api/logout', (c) => {
+  endSession(c);
+  return c.body(null, 204);
 });
 
 // Every /api/customer/:id/* route serves only the signed-in customer: the id in

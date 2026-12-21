@@ -114,8 +114,9 @@ function bootChat(customer) {
   const firstName = String(customer.name ?? '').split(' ')[0];
   document.getElementById('chat-user').textContent = `${customer.name} · **** ${customer.card_last4}`;
   document.getElementById('welcome-title').textContent = `Hi ${firstName}.`;
-  document.getElementById('end-session-btn').onclick = () => {
+  document.getElementById('end-session-btn').onclick = async () => {
     sessionStorage.removeItem('customer');
+    await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     window.location.assign('/');
   };
 
